@@ -9,6 +9,7 @@ import {
   Gauge,
   MessageSquareDashed,
   RefreshCw,
+  ExternalLink,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -123,6 +124,12 @@ export function InlineChatError({
               </p>
 
               <div className="flex items-center gap-1.5 flex-wrap">
+                {isUsageLimitExceeded && chatError.usageLimitEntityType && (
+                  <span className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground font-mono capitalize">
+                    <span className="opacity-60">Scope</span>
+                    <span>{chatError.usageLimitEntityType.replace(/_/g, " ")}</span>
+                  </span>
+                )}
                 {refEntries.map((entry) => (
                   <span
                     key={entry.label}
@@ -192,6 +199,12 @@ export function InlineChatError({
                 <span className="opacity-60">Model source</span>
                 <span>{formatModelSource(modelSource)}</span>
               </span>
+              {isUsageLimitExceeded && chatError.usageLimitEntityType && (
+                <span className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground font-mono capitalize">
+                  <span className="opacity-60">Scope</span>
+                  <span>{chatError.usageLimitEntityType.replace(/_/g, " ")}</span>
+                </span>
+              )}
               {refEntries.map((entry) => (
                 <span
                   key={entry.label}
@@ -216,6 +229,15 @@ export function InlineChatError({
               <p className="text-xs text-muted-foreground">
                 {usageLimitMessage}
               </p>
+            )}
+            {isUsageLimitExceeded && isAdmin && (
+              <a
+                href="/llm/limits"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              >
+                View usage limits
+                <ExternalLink className="h-3 w-3" />
+              </a>
             )}
 
             {isAdmin && (

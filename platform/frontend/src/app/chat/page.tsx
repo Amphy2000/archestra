@@ -158,6 +158,7 @@ import ArchestraPromptInput, {
   type ArchestraPromptInputProps,
 } from "./prompt-input";
 import { resolveSharedConversationForkState } from "./shared-conversation-fork";
+import { UsageLimitsProgressBar } from "@/components/chat/usage-limits-progress";
 
 const BROWSER_OPEN_KEY = "archestra-chat-browser-open";
 
@@ -2282,6 +2283,7 @@ export function ChatPageContent({
                   activeAgentId && (
                     <div className="sticky bottom-0 bg-background border-t p-4">
                       <div className="max-w-4xl mx-auto space-y-3">
+                        <UsageLimitsProgressBar userId={session?.user.id} />
                         <ArchestraPromptInput
                           onSubmit={handleSubmit}
                           status={status}

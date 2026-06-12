@@ -140,6 +140,10 @@ import { useAvailableLlmProviderApiKeys } from "@/lib/llm-provider-api-keys.quer
 import { useAssignableTeams } from "@/lib/teams/team.query";
 import { cn } from "@/lib/utils";
 import {
+  EntityLimitsSection,
+  useEntityLimitState,
+} from "@/components/entity-limits-fields";
+import {
   getDescriptionPlaceholder,
   getNamePlaceholder,
   normalizeSuggestedPrompts,
@@ -656,6 +660,7 @@ export function AgentDialog({
   const [toolExposureMode, setToolExposureMode] =
     useState<ToolExposureMode>("full");
   const [isSaving, setIsSaving] = useState(false);
+  const limitsState = useEntityLimitState("agent", agent?.id);
 
   // Determine type-specific visibility based on agentType prop
   const isInternalAgent = agentType === "agent";
@@ -754,12 +759,14 @@ export function AgentDialog({
         setToolExposureMode("full");
         setAutoConfigureOnToolDiscovery(false);
         setDualLlmMaxRounds("5");
+        limitsState.setLimitValue("");
+        limitsState.setCleanupInterval("calendar_month");
       }
       // Reset counts when dialog opens
       setSelectedToolsCount(0);
       lastAutoSelectedProviderRef.current = null;
     }
-  }, [open, agent, freshAgent, refetchAgent]);
+  }, [open, agent, freshAgent, refetchAgent, limitsState]);
 
   // Sync selectedDelegationTargetIds with currentDelegations when data loads.
   // Agent refetches can update freshAgent after delegations have loaded; keeping
@@ -974,6 +981,7 @@ export function AgentDialog({
         });
         savedAgentId = updated?.id ?? agent.id;
         if (updated?.id) {
+          await limitsState.saveLimit();
           toast.success(getSuccessMessage(agentType, true));
         }
       } else {
@@ -1018,6 +1026,7 @@ export function AgentDialog({
               agentId: savedAgentId,
               resourceLabel: agentTypeDisplayName[agentType] || "resource",
             });
+            await limitsState.saveLimit(savedAgentId);
           } catch (error) {
             await deleteAgent.mutateAsync(savedAgentId);
             toast.error(
@@ -1702,6 +1711,16 @@ export function AgentDialog({
                 isInternalAgent &&
                 !isBuiltIn &&
                 agent?.id && <AgentHooksEditor agentId={agent.id} />}
+
+              {!isBuiltIn && (
+                <EntityLimitsSection
+                  limitValue={limitsState.limitValue}
+                  onLimitValueChange={limitsState.setLimitValue}
+                  cleanupInterval={limitsState.cleanupInterval}
+                  onCleanupIntervalChange={limitsState.setCleanupInterval}
+                  disabled={isSaving || limitsState.isPending}
+                />
+              )}
 
               {/* Section 4: Access & LLM */}
               {(!isBuiltIn || isInternalAgent) && (

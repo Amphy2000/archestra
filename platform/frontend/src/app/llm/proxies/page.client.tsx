@@ -42,6 +42,7 @@ import { useHasPermissions, useSession } from "@/lib/auth/auth.query";
 import { getFrontendDocsUrl } from "@/lib/docs/docs";
 import { useDataTableQueryParams } from "@/lib/hooks/use-data-table-query-params";
 import { useMyTeams } from "@/lib/teams/team.query";
+import { LimitUsageBadge } from "@/components/limit-usage-badge";
 import { LlmProxyActions } from "./llm-proxy-actions";
 
 type LlmProxiesInitialData = {
@@ -303,6 +304,21 @@ function LlmProxies({ initialData }: { initialData?: LlmProxiesInitialData }) {
                 authorId={row.original.authorId}
                 authorName={row.original.authorName}
                 currentUserId={currentUserId}
+              />
+            ),
+          } satisfies ColumnDef<ProxyData>,
+        ]
+      : []),
+    ...(isAdmin
+      ? [
+          {
+            id: "usage",
+            header: "Usage",
+            enableSorting: false,
+            cell: ({ row }: { row: { original: ProxyData } }) => (
+              <LimitUsageBadge
+                entityType="agent"
+                entityId={row.original.id}
               />
             ),
           } satisfies ColumnDef<ProxyData>,

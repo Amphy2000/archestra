@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { usePublicConfig } from "@/lib/config/config.query";
 import { useOrganization } from "@/lib/organization.query";
 
+import { UserLimitsCard } from "@/components/settings/user-limits-card";
+
 function AccountSettingsContent() {
   const searchParams = useSearchParams();
   const highlight = searchParams.get("highlight");
@@ -52,6 +54,7 @@ function AccountSettingsContent() {
     <>
       <SettingsSectionStack>
         <RolePermissionsCard />
+        <UserLimitsCard />
         <PersonalTokenCard />
         {organization?.showTwoFactor && <TwoFactorCard />}
         <LightDarkToggle />

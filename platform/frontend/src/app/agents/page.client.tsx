@@ -50,6 +50,7 @@ import { useDataTableQueryParams } from "@/lib/hooks/use-data-table-query-params
 import { useMyTeams } from "@/lib/teams/team.query";
 import { AgentActions } from "./agent-actions";
 import { ConvertToSkillDialog } from "./convert-to-skill-dialog";
+import { LimitUsageBadge } from "@/components/limit-usage-badge";
 
 type AgentsInitialData = {
   agents: archestraApiTypes.GetAgentsResponses["200"] | null;
@@ -440,6 +441,16 @@ function Agents({ initialData }: { initialData?: AgentsInitialData }) {
           } satisfies ColumnDef<AgentData>,
         ]
       : []),
+    {
+      id: "usage",
+      header: "Usage",
+      cell: ({ row }) => (
+        <LimitUsageBadge
+          entityType="agent"
+          entityId={row.original.id}
+        />
+      ),
+    },
     {
       id: "actions",
       header: "Actions",

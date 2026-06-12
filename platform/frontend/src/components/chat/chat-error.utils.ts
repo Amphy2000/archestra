@@ -130,6 +130,7 @@ const BACKEND_ERROR_TYPE_TO_CODE: Record<string, ChatErrorCode> = {
   api_authorization_error: ChatErrorCode.PermissionDenied,
   api_not_found_error: ChatErrorCode.NotFound,
   api_internal_server_error: ChatErrorCode.ServerError,
+  rate_limit_exceeded: ChatErrorCode.RateLimit,
 };
 
 /**
@@ -153,6 +154,9 @@ export function mapClientError(error: Error): ChatErrorResponse {
   // Try to extract message + type from backend's { error: { message, type } } format
   let displayMessage = msg;
   let backendType: string | undefined;
+  let isUsageLimit = false;
+  let usageLimitEntity: string | undefined;
+
   try {
     const parsed = JSON.parse(msg);
     if (parsed?.error?.message) {
@@ -161,17 +165,25 @@ export function mapClientError(error: Error): ChatErrorResponse {
     if (typeof parsed?.error?.type === "string") {
       backendType = parsed.error.type;
     }
+    if (parsed?.error?.code === "token_cost_limit_exceeded") {
+      isUsageLimit = true;
+      usageLimitEntity = parsed.error.usage_limit?.entity_type;
+    }
   } catch {
     // Not JSON, use as-is
   }
 
-  const mappedCode = backendType
-    ? BACKEND_ERROR_TYPE_TO_CODE[backendType]
-    : undefined;
+  const mappedCode = isUsageLimit
+    ? ChatErrorCode.RateLimit
+    : backendType
+      ? BACKEND_ERROR_TYPE_TO_CODE[backendType]
+      : undefined;
   const code = mappedCode ?? ChatErrorCode.Unknown;
   return {
     code,
     message: displayMessage || ChatErrorMessages[code],
     isRetryable: RetryableErrorCodes.has(code),
+    usageLimitExceeded: isUsageLimit,
+    usageLimitEntityType: usageLimitEntity,
   };
 }

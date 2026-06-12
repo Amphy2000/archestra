@@ -21,6 +21,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CopyableCode } from "@/components/copyable-code";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { ExpirationDateTimeField } from "@/components/expiration-date-time-field";
+import { LimitUsageBadge } from "@/components/limit-usage-badge";
+import {
+  EntityLimitsSection,
+  useEntityLimitState,
+} from "@/components/entity-limits-fields";
 import { FormDialog } from "@/components/form-dialog";
 import { LlmProviderApiKeyDropdown } from "@/components/llm-provider-api-key-dropdown";
 import type { LlmProviderApiKeyResponse } from "@/components/llm-provider-api-key-form";
@@ -176,6 +181,16 @@ export default function VirtualKeysPage() {
           ) : (
             <span className="text-sm text-muted-foreground">Never</span>
           ),
+      },
+      {
+        id: "usage",
+        header: "Usage",
+        cell: ({ row }) => (
+          <LimitUsageBadge
+            entityType="virtual_key"
+            entityId={row.original.id}
+          />
+        ),
       },
       {
         id: "actions",
@@ -348,6 +363,7 @@ function CreateVirtualKeyDialog({
   canReadTeams: boolean;
 }) {
   const createMutation = useCreateVirtualApiKey();
+  const limitsState = useEntityLimitState("virtual_key", undefined);
 
   const [newKeyName, setNewKeyName] = useState("");
   const [expiresAt, setExpiresAt] = useState<Date | null>(null);
@@ -376,6 +392,8 @@ function CreateVirtualKeyDialog({
       setScope(getDefaultVirtualKeyScope(visibilityOptions));
       setTeamIds([]);
       setProviderApiKeyIds({});
+      limitsState.setLimitValue("");
+      limitsState.setCleanupInterval("calendar_month");
     }
   }, [open, defaultExpirationSeconds, visibilityOptions]);
 
@@ -394,6 +412,9 @@ function CreateVirtualKeyDialog({
         },
       });
       setNewKeyName("");
+      if (result?.id) {
+        await limitsState.saveLimit(result.id);
+      }
       if (result?.value) {
         setCreatedKeyValue(result.value);
         setCreatedKeyExpiresAt(expiresAt);
@@ -408,6 +429,7 @@ function CreateVirtualKeyDialog({
     newKeyName,
     scope,
     teamIds,
+    limitsState,
   ]);
 
   return (
@@ -479,6 +501,14 @@ function CreateVirtualKeyDialog({
                 />
               </div>
 
+              <EntityLimitsSection
+                limitValue={limitsState.limitValue}
+                onLimitValueChange={limitsState.setLimitValue}
+                cleanupInterval={limitsState.cleanupInterval}
+                onCleanupIntervalChange={limitsState.setCleanupInterval}
+                disabled={createMutation.isPending || limitsState.isPending}
+              />
+
               <ProviderKeyAccessFields
                 providerApiKeyIds={providerApiKeyIds}
                 onProviderApiKeyIdsChange={setProviderApiKeyIds}
@@ -535,6 +565,7 @@ function EditVirtualKeyDialog({
   canReadTeams: boolean;
 }) {
   const updateMutation = useUpdateVirtualApiKey();
+  const limitsState = useEntityLimitState("virtual_key", virtualKey?.id);
   const [name, setName] = useState("");
   const [expiresAt, setExpiresAt] = useState<Date | null>(null);
   const [scope, setScope] = useState<VirtualKeyScope>(
@@ -586,6 +617,7 @@ function EditVirtualKeyDialog({
       });
 
       if (result) {
+        await limitsState.saveLimit();
         onOpenChange(false);
       }
     } catch {
@@ -600,6 +632,7 @@ function EditVirtualKeyDialog({
     teamIds,
     updateMutation,
     virtualKey,
+    limitsState,
   ]);
 
   if (!virtualKey) {
@@ -649,6 +682,14 @@ function EditVirtualKeyDialog({
               formatExpiration={formatExpiration}
             />
           </div>
+
+          <EntityLimitsSection
+            limitValue={limitsState.limitValue}
+            onLimitValueChange={limitsState.setLimitValue}
+            cleanupInterval={limitsState.cleanupInterval}
+            onCleanupIntervalChange={limitsState.setCleanupInterval}
+            disabled={updateMutation.isPending || limitsState.isPending}
+          />
 
           <ProviderKeyAccessFields
             providerApiKeyIds={providerApiKeyIds}

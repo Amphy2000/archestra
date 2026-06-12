@@ -495,14 +495,14 @@ export default function LimitsPage() {
             (row.original.cleanupInterval as LimitCleanupInterval | null) ??
             DEFAULT_LIMIT_CLEANUP_INTERVAL;
           return (
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               <div>{CLEANUP_INTERVAL_LABELS[cleanupInterval]}</div>
-              <div className="text-xs text-muted-foreground">
+              <Badge variant="outline" className="text-[10px] font-normal py-0.5">
                 {formatNextLimitReset(
                   row.original.lastCleanup,
                   cleanupInterval,
                 )}
-              </div>
+              </Badge>
             </div>
           );
         },
@@ -963,31 +963,42 @@ function formatNextLimitReset(
   lastCleanup: LimitData["lastCleanup"],
   cleanupInterval: LimitCleanupInterval,
 ): string {
+  let nextReset: Date;
   if (isCalendarCleanupInterval(cleanupInterval)) {
-    return formatResetDate(
-      getNextCalendarResetDate(new Date(), cleanupInterval),
-    );
+    nextReset = getNextCalendarResetDate(new Date(), cleanupInterval);
+  } else if (!lastCleanup) {
+    return "resets on next check";
+  } else {
+    nextReset = addCleanupInterval(new Date(lastCleanup), cleanupInterval);
   }
 
-  if (!lastCleanup) {
-    return "Resets on next check";
-  }
-
-  const nextReset = addCleanupInterval(new Date(lastCleanup), cleanupInterval);
   if (Number.isNaN(nextReset.getTime())) {
-    return "Reset schedule unavailable";
+    return "schedule unavailable";
   }
 
-  return formatResetDate(nextReset);
+  return formatTimeRemaining(nextReset);
 }
 
-function formatResetDate(date: Date): string {
-  return `Resets ${date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year:
-      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  })}`;
+function formatTimeRemaining(nextReset: Date): string {
+  const now = new Date();
+  const diffMs = nextReset.getTime() - now.getTime();
+  if (diffMs <= 0) {
+    return "resets now";
+  }
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffDays > 0) {
+    return `resets in ${diffDays} day${diffDays === 1 ? "" : "s"}`;
+  }
+  if (diffHours > 0) {
+    return `resets in ${diffHours} hour${diffHours === 1 ? "" : "s"}`;
+  }
+  if (diffMins > 0) {
+    return `resets in ${diffMins} minute${diffMins === 1 ? "" : "s"}`;
+  }
+  return "resets in less than a minute";
 }
 
 function addCleanupInterval(

@@ -34,6 +34,11 @@ import { type TeamToken, useTokens } from "@/lib/teams/team-token.query";
 import { cn } from "@/lib/utils";
 import { formatRelativeTimeFromNow } from "@/lib/utils/date-time";
 import { EnterpriseLicenseRequired } from "../enterprise-license-required";
+import {
+  EntityLimitsSection,
+  useEntityLimitState,
+} from "@/components/entity-limits-fields";
+import { type LimitCleanupInterval } from "@/components/limit-cleanup-interval-select";
 
 type Team = archestraApiTypes.GetTeamsResponses["200"]["data"][number];
 type TeamMember = archestraApiTypes.GetTeamMembersResponses["200"][number];
@@ -123,6 +128,8 @@ export function TeamManagementDialog(props: TeamManagementDialogProps) {
   const title = mode === "create" ? "Create Team" : "Edit Team";
   const canEditDetails = mode === "create" || canUpdateTeams;
 
+  const limitsState = useEntityLimitState("team", team?.id);
+
   useEffect(() => {
     if (!open) return;
     setActiveSection("team");
@@ -130,6 +137,8 @@ export function TeamManagementDialog(props: TeamManagementDialogProps) {
       setCreatedTeam(null);
       setName("");
       setDescription("");
+      limitsState.setLimitValue("");
+      limitsState.setCleanupInterval("calendar_month");
       return;
     }
 
@@ -164,9 +173,10 @@ export function TeamManagementDialog(props: TeamManagementDialogProps) {
       if (error) throw new Error(error.error.message);
       return data;
     },
-    onSuccess: (savedTeam) => {
+    onSuccess: async (savedTeam) => {
       queryClient.invalidateQueries({ queryKey: ["teams"] });
       queryClient.invalidateQueries({ queryKey: ["tokens"] });
+      await limitsState.saveLimit(savedTeam?.id ?? team?.id);
       if (mode === "create" && !team) {
         setCreatedTeam(savedTeam as Team);
         toast.success("Team created");
@@ -247,6 +257,10 @@ export function TeamManagementDialog(props: TeamManagementDialogProps) {
           onNameChange={setName}
           onDescriptionChange={setDescription}
           readOnlyDetails={!canEditDetails}
+          limitValue={limitsState.limitValue}
+          onLimitValueChange={limitsState.setLimitValue}
+          cleanupInterval={limitsState.cleanupInterval}
+          onCleanupIntervalChange={limitsState.setCleanupInterval}
         />
       )}
       {activeSection === "token" && mode === "edit" && (
@@ -271,6 +285,10 @@ function TeamSection(props: {
   onNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   readOnlyDetails: boolean;
+  limitValue: string;
+  onLimitValueChange: (value: string) => void;
+  cleanupInterval: LimitCleanupInterval;
+  onCleanupIntervalChange: (value: LimitCleanupInterval) => void;
 }) {
   return (
     <div className="space-y-6">
@@ -294,6 +312,14 @@ function TeamSection(props: {
           />
         </div>
       </div>
+
+      <EntityLimitsSection
+        limitValue={props.limitValue}
+        onLimitValueChange={props.onLimitValueChange}
+        cleanupInterval={props.cleanupInterval}
+        onCleanupIntervalChange={props.onCleanupIntervalChange}
+        disabled={props.readOnlyDetails}
+      />
 
       {props.showMembers && props.team && (
         <>

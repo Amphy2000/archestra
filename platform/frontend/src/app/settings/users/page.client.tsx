@@ -10,6 +10,10 @@ import { ErrorBoundary } from "@/app/_parts/error-boundary";
 import { AuthProviderIcon } from "@/components/auth-provider-icon";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { FormDialog } from "@/components/form-dialog";
+import {
+  EntityLimitsSection,
+  useEntityLimitState,
+} from "@/components/entity-limits-fields";
 import { InviteByLinkCard } from "@/components/invite-by-link-card";
 import { LoadingSpinner, LoadingWrapper } from "@/components/loading";
 import { RoleOptionLabel } from "@/components/role-type-icon";
@@ -21,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { DialogBody, DialogStickyFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { PermissionButton } from "@/components/ui/permission-button";
 import { RoleSelect } from "@/components/ui/role-select";
 import {
@@ -55,6 +60,7 @@ import {
 } from "@/lib/organization.query";
 import { useRoles } from "@/lib/role.query";
 import { cn } from "@/lib/utils";
+import { LimitUsageBadge } from "@/components/limit-usage-badge";
 import { useSetSettingsAction } from "../layout";
 
 export default function UsersPageClient() {
@@ -330,6 +336,19 @@ function MembersTab({
         ),
     },
     {
+      id: "usage",
+      header: "Usage",
+      cell: ({ row }) => {
+        if ("provider" in row.original) return null;
+        return (
+          <LimitUsageBadge
+            entityType="user"
+            entityId={row.original.userId}
+          />
+        );
+      },
+    },
+    {
       id: "actions",
       header: "Actions",
       enableHiding: false,
@@ -541,19 +560,36 @@ function ChangeRoleDialog({
   open,
   onOpenChange,
   onConfirm,
-  isPending,
+  isPending: isConfirmPending,
 }: {
   member: Member;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (role: string) => void;
+  onConfirm: (role: string) => Promise<void> | void;
   isPending: boolean;
 }) {
   const [selectedRole, setSelectedRole] = useState(member.role);
+  const limitsState = useEntityLimitState("user", member.userId);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     setSelectedRole(member.role);
   }, [member.role]);
+
+  const handleConfirm = async () => {
+    setIsSaving(true);
+    try {
+      await onConfirm(selectedRole);
+      await limitsState.saveLimit();
+      onOpenChange(false);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const isPending = isConfirmPending || isSaving || limitsState.isPending;
 
   return (
     <FormDialog
@@ -571,10 +607,20 @@ function ChangeRoleDialog({
       size="small"
     >
       <DialogBody className="space-y-4">
-        <RoleSelect
-          value={selectedRole}
-          onValueChange={setSelectedRole}
-          className="w-full"
+        <div className="space-y-2">
+          <Label>Role</Label>
+          <RoleSelect
+            value={selectedRole}
+            onValueChange={setSelectedRole}
+            className="w-full"
+          />
+        </div>
+        <EntityLimitsSection
+          limitValue={limitsState.limitValue}
+          onLimitValueChange={limitsState.setLimitValue}
+          cleanupInterval={limitsState.cleanupInterval}
+          onCleanupIntervalChange={limitsState.setCleanupInterval}
+          disabled={isPending}
         />
       </DialogBody>
       <DialogStickyFooter>
@@ -582,8 +628,8 @@ function ChangeRoleDialog({
           Cancel
         </Button>
         <Button
-          onClick={() => onConfirm(selectedRole)}
-          disabled={isPending || selectedRole === member.role}
+          onClick={handleConfirm}
+          disabled={isPending}
         >
           {isPending ? "Updating..." : "Update Role"}
         </Button>

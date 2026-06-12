@@ -1014,6 +1014,116 @@ export class LimitValidationService {
       return null;
     }
   }
+
+  static async getActiveLimitWithLeastRemaining(params: {
+    agentId: string;
+    userId?: string;
+    virtualKeyId?: string;
+  }): Promise<{
+    models: string[] | null;
+    scope: LimitEntityType;
+    limitValue: number;
+    resetsAt: Date;
+  } | null> {
+    const { agentId, userId, virtualKeyId } = params;
+    try {
+      const agentTeamIds = await AgentTeamModel.getTeamsForAgent(agentId);
+      let organizationId: string | null = null;
+      if (agentTeamIds.length > 0) {
+        const agentTeams = await db
+          .select()
+          .from(schema.teamsTable)
+          .where(inArray(schema.teamsTable.id, agentTeamIds));
+        if (agentTeams.length > 0 && agentTeams[0].organizationId) {
+          organizationId = agentTeams[0].organizationId;
+        }
+      } else {
+        organizationId = await AgentModel.findOrganizationId(agentId);
+      }
+
+      const allLimits: Limit[] = [];
+
+      if (virtualKeyId) {
+        allLimits.push(
+          ...(await LimitModel.findLimitsForValidation(
+            "virtual_key",
+            virtualKeyId,
+            "token_cost",
+          )),
+        );
+      }
+      if (userId) {
+        allLimits.push(
+          ...(await LimitModel.findLimitsForValidation("user", userId, "token_cost")),
+        );
+      }
+      allLimits.push(
+        ...(await LimitModel.findLimitsForValidation("agent", agentId, "token_cost")),
+      );
+      for (const teamId of agentTeamIds) {
+        allLimits.push(
+          ...(await LimitModel.findLimitsForValidation("team", teamId, "token_cost")),
+        );
+      }
+      if (organizationId) {
+        allLimits.push(
+          ...(await LimitModel.findLimitsForValidation(
+            "organization",
+            organizationId,
+            "token_cost",
+          )),
+        );
+      }
+
+      if (allLimits.length === 0) {
+        return null;
+      }
+
+      let selectedLimit: Limit | null = null;
+      let minRemaining = Infinity;
+      let selectedResetsAt: Date = new Date();
+
+      for (const limit of allLimits) {
+        let currentUsage = 0;
+        if (limit.limitType === "token_cost") {
+          const modelUsages = await db
+            .select()
+            .from(schema.limitModelUsageTable)
+            .where(eq(schema.limitModelUsageTable.limitId, limit.id));
+
+          if (modelUsages.length > 0) {
+            const usageCosts = await calculateModelUsageCosts(modelUsages);
+            currentUsage = usageCosts.cost;
+          }
+        }
+        const remaining = limit.limitValue - currentUsage;
+        if (remaining < minRemaining) {
+          minRemaining = remaining;
+          selectedLimit = limit;
+          selectedResetsAt = calculateNextResetDate(
+            limit.lastCleanup,
+            limit.cleanupInterval ?? DEFAULT_LIMIT_CLEANUP_INTERVAL,
+          );
+        }
+      }
+
+      if (!selectedLimit) {
+        return null;
+      }
+
+      return {
+        models: selectedLimit.model ?? null,
+        scope: selectedLimit.entityType,
+        limitValue: selectedLimit.limitValue,
+        resetsAt: selectedResetsAt,
+      };
+    } catch (error) {
+      logger.error(
+        `[LimitValidation] Error in getActiveLimitWithLeastRemaining: ${error}`,
+      );
+      return null;
+    }
+  }
 }
 
 const calendarCleanupIntervals = [
@@ -1297,6 +1407,73 @@ function normalizeLimitModels(models: string[] | null | undefined) {
   }
 
   return models;
+}
+
+function calculateNextResetDate(
+  lastCleanup: Date | null,
+  cleanupInterval: LimitCleanupInterval,
+): Date {
+  const now = new Date();
+  if (isCalendarCleanupInterval(cleanupInterval)) {
+    return getNextCalendarResetDate(now, cleanupInterval);
+  }
+  if (!lastCleanup) {
+    return now;
+  }
+  return addCleanupInterval(new Date(lastCleanup), cleanupInterval);
+}
+
+function getNextCalendarResetDate(
+  date: Date,
+  cleanupInterval: CalendarLimitCleanupInterval,
+): Date {
+  const next = new Date(date);
+  next.setUTCHours(0, 0, 0, 0);
+  switch (cleanupInterval) {
+    case "calendar_day":
+      next.setUTCDate(next.getUTCDate() + 1);
+      return next;
+    case "calendar_week_sunday": {
+      const daysUntilSunday = (7 - next.getUTCDay()) % 7 || 7;
+      next.setUTCDate(next.getUTCDate() + daysUntilSunday);
+      return next;
+    }
+    case "calendar_week_monday": {
+      const day = next.getUTCDay();
+      const daysUntilMonday = day === 0 ? 1 : 8 - day;
+      next.setUTCDate(next.getUTCDate() + daysUntilMonday);
+      return next;
+    }
+    case "calendar_month":
+      next.setUTCMonth(next.getUTCMonth() + 1, 1);
+      return next;
+  }
+}
+
+function addCleanupInterval(
+  date: Date,
+  cleanupInterval: LimitCleanupInterval,
+): Date {
+  const next = new Date(date);
+  switch (cleanupInterval) {
+    case "1h":
+      next.setUTCHours(next.getUTCHours() + 1);
+      return next;
+    case "12h":
+      next.setUTCHours(next.getUTCHours() + 12);
+      return next;
+    case "24h":
+      next.setUTCDate(next.getUTCDate() + 1);
+      return next;
+    case "1w":
+      next.setUTCDate(next.getUTCDate() + 7);
+      return next;
+    case "1m":
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      return next;
+    default:
+      return next;
+  }
 }
 
 export default LimitModel;

@@ -23,6 +23,7 @@ import { useDataTableQueryParams } from "@/lib/hooks/use-data-table-query-params
 import { useTeams } from "@/lib/teams/team.query";
 import { formatRelativeTimeFromNow } from "@/lib/utils/date-time";
 import { TeamManagementDialog } from "./team-management-dialog";
+import { LimitUsageBadge } from "@/components/limit-usage-badge";
 
 type Team = archestraApiTypes.GetTeamsResponses["200"]["data"][number];
 
@@ -139,6 +140,17 @@ export function TeamsList() {
           </div>
         );
       },
+    },
+    {
+      id: "usage",
+      header: "Usage",
+      enableSorting: false,
+      cell: ({ row }) => (
+        <LimitUsageBadge
+          entityType="team"
+          entityId={row.original.id}
+        />
+      ),
     },
     {
       id: "actions",

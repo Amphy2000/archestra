@@ -528,6 +528,27 @@ export async function handleLLMProxy<
       `[${providerName}Proxy] Limit check passed`,
     );
 
+    // Fetch and set custom response headers for the limit with least remaining usage
+    try {
+      const activeLimit = await LimitValidationService.getActiveLimitWithLeastRemaining({
+        agentId: resolvedAgentId,
+        userId,
+        virtualKeyId,
+      });
+
+      if (activeLimit) {
+        reply.header(
+          "X-Archestra-Limit-Models",
+          activeLimit.models ? activeLimit.models.join(",") : "all",
+        );
+        reply.header("X-Archestra-Limit-Scope", activeLimit.scope);
+        reply.header("X-Archestra-Limit-Value", String(activeLimit.limitValue));
+        reply.header("X-Archestra-Limit-Resets-At", activeLimit.resetsAt.toISOString());
+      }
+    } catch (headerError) {
+      logger.error(`Error setting usage limit headers: ${headerError}`);
+    }
+
     // Persist tools declared by client (only for llm_proxy agents)
     if (resolvedAgent.agentType === "llm_proxy") {
       const tools = requestAdapter.getTools();
